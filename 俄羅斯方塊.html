@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>俄羅斯方塊</title>
+<meta name="claude:search" content="經典俄羅斯方塊（Tetris）網頁小遊戲。用鍵盤或螢幕按鈕移動、旋轉並堆疊方塊，消除整列得分，速度會隨等級加快。介面為深色街機風格，支援手機觸控。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#e8edf2;--panel:#fff;--text:#16202b;--muted:#5c6b7a;--cell:#f1f4f7;--line:#d5dce4;--btn:#d9e1ea;--accent:#1f6feb;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1319;--panel:#171e27;--text:#e6edf3;--muted:#8b98a7;--cell:#0f151c;--line:#273140;--btn:#243040;--accent:#58a6ff}}
+:root[data-theme="dark"]{--bg:#0e1319;--panel:#171e27;--text:#e6edf3;--muted:#8b98a7;--cell:#0f151c;--line:#273140;--btn:#243040;--accent:#58a6ff}
+*{box-sizing:border-box}
+html,body{margin:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{background:var(--bg);color:var(--text);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;display:flex;justify-content:center;padding:16px;min-height:100vh}
+main{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;align-items:flex-start;max-width:560px;width:100%}
+h1{font-size:22px;margin:0 0 4px;letter-spacing:.08em;width:100%;text-align:center}
+.board{position:relative;width:min(300px,64vw);flex:0 0 auto}
+canvas#c{width:100%;display:block;border:2px solid var(--line);border-radius:6px;background:var(--cell)}
+.side{display:flex;flex-direction:column;gap:10px;width:132px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px;text-align:center}
+.box small{display:block;color:var(--muted);font-size:12px}
+.box b{font-size:22px;font-variant-numeric:tabular-nums}
+#n{width:96px;height:96px;display:block;margin:4px auto 0}
+.help{font-size:12px;color:var(--muted);line-height:1.7;text-align:left}
+#ov{position:absolute;inset:2px;background:rgba(10,14,20,.78);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;border-radius:4px;padding:12px}
+#ov h2{margin:0;font-size:24px}
+#ov p{margin:0;font-size:14px;opacity:.85}
+button{font:inherit;border:0;border-radius:6px;background:var(--btn);color:var(--text);cursor:pointer}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#go{background:var(--accent);color:#fff;padding:10px 26px;font-size:16px}
+.pad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%;max-width:420px}
+.pad button{height:52px;font-size:20px;touch-action:manipulation}
+.rs{padding:10px;font-size:15px;background:var(--accent);color:#fff}
+.end{padding:10px;font-size:15px}
+@media (min-width:640px){.pad{display:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>俄羅斯方塊</h1>
+<div class="board">
+  <canvas id="c" width="300" height="600" aria-label="遊戲畫面"></canvas>
+  <div id="ov"><h2 id="t">俄羅斯方塊</h2><p id="m">按 ↓ 鍵或點擊按鈕開始</p><button id="go">開始遊戲</button></div>
+</div>
+<div class="side">
+  <div class="box"><small>分數</small><b id="sc">0</b></div>
+  <div class="box"><small>最高分</small><b id="hi">0</b></div>
+  <div class="box"><small>等級</small><b id="lv">1</b></div>
+  <div class="box"><small>消除行數</small><b id="ln">0</b></div>
+  <div class="box"><small>下一個</small><canvas id="n" width="96" height="96"></canvas></div>
+  <div class="box help">← → 移動<br>↑ 旋轉<br>↓ 掉落<br>P 暫停</div>
+  <button id="rs" class="rs">重新開始</button>
+  <button id="end" class="end">結束遊戲</button>
+</div>
+<div class="pad">
+  <button data-a="l" aria-label="左移">◀</button>
+  <button data-a="r" aria-label="右移">▶</button>
+  <button data-a="rot" aria-label="旋轉">⟳</button>
+  <button data-a="drop" aria-label="掉落">▼</button>
+</div>
+</main>
+<script>
+(function(){
+var COLS=10,ROWS=20,S=30;
+var SH={I:[[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],O:[[1,1],[1,1]],T:[[0,1,0],[1,1,1],[0,0,0]],S:[[0,1,1],[1,1,0],[0,0,0]],Z:[[1,1,0],[0,1,1],[0,0,0]],J:[[1,0,0],[1,1,1],[0,0,0]],L:[[0,0,1],[1,1,1],[0,0,0]]};
+var CL={I:'#22c1d6',O:'#f2c230',T:'#a459d1',S:'#4cb944',Z:'#e5484d',J:'#3b6fe0',L:'#f08a24'};
+var cv=document.getElementById('c'),cx=cv.getContext('2d');
+var nv=document.getElementById('n'),nx=nv.getContext('2d');
+var $=function(i){return document.getElementById(i)};
+var board,cur,next,bag=[],score,lines,level,hi=0,state='idle',last=0,acc=0,glass=false;
+try{hi=parseInt(localStorage.getItem('tetris-hi'))||0}catch(e){}
+$('hi').textContent=hi;
+
+function newBoard(){var b=[];for(var y=0;y<ROWS;y++)b.push(new Array(COLS).fill(0));return b}
+function pick(){if(!bag.length){bag=Object.keys(SH);for(var i=bag.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=bag[i];bag[i]=bag[j];bag[j]=t}}return bag.pop()}
+function mk(k){var m=SH[k].map(function(r){return r.slice()});return{k:k,m:m,x:Math.floor((COLS-m[0].length)/2),y:k==='I'?-1:0}}
+function hit(m,px,py){for(var y=0;y<m.length;y++)for(var x=0;x<m[y].length;x++){if(!m[y][x])continue;var bx=px+x,by=py+y;if(bx<0||bx>=COLS||by>=ROWS)return true;if(by>=0&&board[by][bx])return true}return false}
+function rot(m){return m[0].map(function(_,i){return m.map(function(r){return r[i]}).reverse()})}
+function spawn(){cur=next||mk(pick());next=mk(pick());if(hit(cur.m,cur.x,cur.y)){over();}drawNext()}
+function move(dx){if(!hit(cur.m,cur.x+dx,cur.y)){cur.x+=dx;return true}return false}
+function rotate(){var r=rot(cur.m),ks=[0,-1,1,-2,2];for(var i=0;i<ks.length;i++){if(!hit(r,cur.x+ks[i],cur.y)){cur.m=r;cur.x+=ks[i];return}}}
+function down(){if(!hit(cur.m,cur.x,cur.y+1)){cur.y++;return true}lock();return false}
+function drop(){var n=0;while(!hit(cur.m,cur.x,cur.y+1)){cur.y++;n++}score+=n*2;lock()}
+function lock(){
+  for(var y=0;y<cur.m.length;y++)for(var x=0;x<cur.m[y].length;x++){if(cur.m[y][x]){var by=cur.y+y;if(by<0){over();return}board[by][cur.x+x]=cur.k}}
+  var c=0;for(var r=ROWS-1;r>=0;r--){if(board[r].every(function(v){return v})){board.splice(r,1);board.unshift(new Array(COLS).fill(0));c++;r++}}
+  if(c){glass=true;score+=[0,100,300,500,800][c]*level;lines+=c;level=Math.floor(lines/10)+1}
+  stats();spawn()
+}
+function stats(){$('sc').textContent=score;$('ln').textContent=lines;$('lv').textContent=level}
+function cell(g,x,y,col,s,a){
+  g.globalAlpha=a||1;var px=x*s+1,py=y*s+1,w=s-2,m=(lines||0)%8,gr,hg;
+  if(m===1){
+    gr=g.createLinearGradient(px,py,px+w,py+w);gr.addColorStop(0,col+'cc');gr.addColorStop(1,col+'55');
+    g.fillStyle=gr;g.fillRect(px,py,w,w);
+    g.strokeStyle='rgba(255,255,255,.65)';g.lineWidth=1.5;g.strokeRect(px+.75,py+.75,w-1.5,w-1.5);
+    hg=g.createLinearGradient(px,py,px,py+w*.5);hg.addColorStop(0,'rgba(255,255,255,.55)');hg.addColorStop(1,'rgba(255,255,255,0)');
+    g.fillStyle=hg;g.fillRect(px+2,py+2,w-4,w*.45);
+    g.fillStyle='rgba(255,255,255,.85)';g.fillRect(px+3,py+3,5,2);
+  }else if(m===2){
+    g.fillStyle='#b07a43';g.fillRect(px,py,w,w);
+    g.strokeStyle='rgba(80,45,15,.4)';g.lineWidth=1;
+    for(var i=1;i<5;i++){g.beginPath();g.moveTo(px,py+i*w/5);g.quadraticCurveTo(px+w/2,py+i*w/5+(i%2?3:-3),px+w,py+i*w/5);g.stroke()}
+    g.fillStyle=col;g.globalAlpha=(a||1)*.85;g.fillRect(px+w*.3,py+w*.3,w*.4,w*.4);g.globalAlpha=a||1;
+    g.strokeStyle='#5a3416';g.lineWidth=2;g.strokeRect(px+1,py+1,w-2,w-2);
+  }else if(m===3){
+    g.fillStyle='#0a0d14';g.fillRect(px,py,w,w);
+    g.shadowColor=col;g.shadowBlur=10;g.strokeStyle=col;g.lineWidth=2;g.strokeRect(px+3,py+3,w-6,w-6);
+    g.shadowBlur=0;g.globalAlpha=(a||1)*.3;g.fillStyle=col;g.fillRect(px+5,py+5,w-10,w-10);
+  }else if(m===4){
+    gr=g.createRadialGradient(px+w*.35,py+w*.3,1,px+w*.5,py+w*.5,w*.75);gr.addColorStop(0,'#ffffff');gr.addColorStop(.3,col);gr.addColorStop(1,'rgba(0,0,0,.45)');
+    g.fillStyle=col;g.beginPath();if(g.roundRect)g.roundRect(px,py,w,w,9);else g.rect(px,py,w,w);g.fill();
+    g.fillStyle=gr;g.fill();
+    g.fillStyle='rgba(255,255,255,.75)';g.beginPath();g.ellipse(px+w*.32,py+w*.27,w*.17,w*.09,-.6,0,7);g.fill();
+  }else if(m===5){
+    g.fillStyle='#000';g.fillRect(px,py,w,w);g.fillStyle=col;g.fillRect(px+2,py+2,w-4,w-4);
+    g.fillStyle='rgba(255,255,255,.55)';g.fillRect(px+2,py+2,w-4,4);g.fillRect(px+2,py+2,4,w-4);
+    g.fillStyle='rgba(0,0,0,.35)';g.fillRect(px+2,py+w-6,w-4,4);g.fillRect(px+w-6,py+2,4,w-4);
+    g.fillStyle='#fff';g.fillRect(px+8,py+8,4,4);
+  }else if(m===6){
+    var tri=function(x1,y1,x2,y2,f){g.fillStyle=f;g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.lineTo(px+w/2,py+w/2);g.fill()};
+    g.fillStyle=col;g.fillRect(px,py,w,w);
+    tri(px,py,px+w,py,'rgba(255,255,255,.5)');tri(px,py,px,py+w,'rgba(255,255,255,.2)');
+    tri(px+w,py,px+w,py+w,'rgba(0,0,0,.2)');tri(px,py+w,px+w,py+w,'rgba(0,0,0,.4)');
+    g.strokeStyle='rgba(255,255,255,.7)';g.lineWidth=1;g.strokeRect(px+.5,py+.5,w-1,w-1);
+    g.fillStyle='#fff';g.fillRect(px+w/2-1.5,py+w/2-1.5,3,3);
+  }else if(m===7){
+    g.fillStyle=col;g.fillRect(px,py,w,w);
+    g.fillStyle='rgba(225,242,255,.62)';g.fillRect(px,py,w,w);
+    g.strokeStyle='rgba(255,255,255,.9)';g.lineWidth=1;g.beginPath();
+    g.moveTo(px+4,py+w*.7);g.lineTo(px+w*.35,py+w*.5);g.lineTo(px+w*.5,py+w*.6);g.lineTo(px+w*.8,py+w*.25);
+    g.moveTo(px+w*.35,py+w*.5);g.lineTo(px+w*.3,py+4);g.stroke();
+    g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=2;g.strokeRect(px+1,py+1,w-2,w-2);
+    g.fillStyle='#fff';g.fillRect(px+w-8,py+w-9,3,3);g.fillRect(px+5,py+w-7,2,2);
+  }else{
+    g.fillStyle=col;g.fillRect(px,py,w,w);g.fillStyle='rgba(255,255,255,.28)';g.fillRect(px,py,w,4);
+  }
+  g.globalAlpha=1}
+function draw(){
+  var cs=getComputedStyle(document.documentElement);
+  cx.fillStyle=cs.getPropertyValue('--cell');cx.fillRect(0,0,300,600);
+  cx.strokeStyle=cs.getPropertyValue('--line');cx.lineWidth=.5;cx.beginPath();
+  for(var i=1;i<COLS;i++){cx.moveTo(i*S,0);cx.lineTo(i*S,600)}
+  for(var j=1;j<ROWS;j++){cx.moveTo(0,j*S);cx.lineTo(300,j*S)}cx.stroke();
+  for(var y=0;y<ROWS;y++)for(var x=0;x<COLS;x++)if(board[y][x])cell(cx,x,y,CL[board[y][x]],S);
+  if(cur&&state!=='over'){
+    var gy=cur.y;while(!hit(cur.m,cur.x,gy+1))gy++;
+    for(var y=0;y<cur.m.length;y++)for(var x=0;x<cur.m[y].length;x++)if(cur.m[y][x]){
+      if(gy+y>=0)cell(cx,cur.x+x,gy+y,CL[cur.k],S,.22);
+      if(cur.y+y>=0)cell(cx,cur.x+x,cur.y+y,CL[cur.k],S)}
+  }
+}
+function drawNext(){
+  nx.clearRect(0,0,96,96);var m=next.m,s=24,ox=(96-m[0].length*s)/2/s,oy=(96-m.length*s)/2/s;
+  for(var y=0;y<m.length;y++)for(var x=0;x<m[y].length;x++)if(m[y][x])cell(nx,x+ox,y+oy,CL[next.k],s)
+}
+function show(t,msg,btn){$('t').textContent=t;$('m').textContent=msg;$('go').textContent=btn;$('ov').style.display='flex'}
+function start(){board=newBoard();score=0;lines=0;level=1;bag=[];next=null;glass=false;stats();state='play';$('ov').style.display='none';spawn();acc=0;last=performance.now();$('go').blur()}
+function over(){state='over';if(score>hi){hi=score;$('hi').textContent=hi;try{localStorage.setItem('tetris-hi',hi)}catch(e){}}show('遊戲結束','本局得分 '+score+'，消除 '+lines+' 行','再玩一次')}
+function pause(){if(state==='play'){state='pause';show('已暫停','按 P 或點擊按鈕繼續','繼續')}else if(state==='pause'){state='play';$('ov').style.display='none';last=performance.now()}}
+function act(a){
+  if(state!=='play')return;
+  if(a==='l')move(-1);else if(a==='r')move(1);else if(a==='rot')rotate();
+  else if(a==='drop'){drop();stats()}
+  draw()
+}
+function loop(t){
+  last=t;if(board)draw();requestAnimationFrame(loop)
+}
+$('go').onclick=function(){state==='pause'?pause():start()};
+$('rs').onclick=function(){start();this.blur()};
+$('end').onclick=function(){if(state==='play'||state==='pause')over();this.blur()};
+document.addEventListener('keydown',function(e){
+  var k=e.key,map={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'rot',ArrowDown:'drop'};
+  if(map[k]){e.preventDefault();if(state==='play')act(map[k]);else if(k==='ArrowDown'&&state!=='pause')start()}
+  else if(k==='p'||k==='P')pause()
+});
+document.querySelectorAll('.pad button').forEach(function(b){b.addEventListener('pointerdown',function(e){e.preventDefault();act(b.dataset.a)})});
+board=newBoard();draw();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
